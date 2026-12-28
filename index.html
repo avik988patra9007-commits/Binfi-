@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<title>Highway Bike Race</title>
+<style>
+body{margin:0;overflow:hidden;background:#101820;color:#fff;font-family:system-ui,sans-serif;touch-action:none;user-select:none;-webkit-user-select:none}
+#hud{position:fixed;top:12px;left:14px;font-size:22px;text-shadow:0 2px 6px #000}
+#msg{position:fixed;top:30%;width:100%;text-align:center;font-size:30px;text-shadow:0 2px 8px #000}
+button{position:fixed;bottom:18px;width:68px;height:68px;border-radius:50%;border:2px solid #fff8;background:#0006;color:#fff;font-size:22px}
+</style></head><body>
+<div id="hud"></div><div id="msg">Loading…</div>
+<button id="l" style="left:12px">◀</button><button id="r" style="left:90px">▶</button>
+<button id="b" style="right:90px">Brake</button><button id="g" style="right:12px">Gas</button>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+if(!window.THREE){$('msg').textContent='Internet connection needed. Reload the page.';}
+const R=new THREE.WebGLRenderer({antialias:true});
+R.setSize(innerWidth,innerHeight);R.setPixelRatio(Math.min(devicePixelRatio,2));
+R.shadowMap.enabled=true;R.shadowMap.type=THREE.PCFSoftShadowMap;
+R.toneMapping=THREE.ACESFilmicToneMapping;R.toneMappingExposure=1.1;
+document.body.prepend(R.domElement);
+const S=new THREE.Scene(),sky=0xc9a589;
+S.background=new THREE.Color(sky);S.fog=new THREE.Fog(sky,60,450);
+const C=new THREE.PerspectiveCamera(65,innerWidth/innerHeight,.1,900);
+S.add(new THREE.HemisphereLight(0xcfe0ff,0x3a3428,.8));
+const sun=new THREE.DirectionalLight(0xffd9a8,2);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);
+Object.assign(sun.shadow.camera,{left:-35,right:35,top:35,bottom:-35,far:200});S.add(sun,sun.target);
+
+const LEN=3000,W=8,curve=z=>Math.sin(z*.005)*30+Math.sin(z*.0017)*60;
+function tex(base,rx,ry){const c=document.createElement('canvas');c.width=c.height=256;const g=c.getContext('2d');
+g.fillStyle=base;g.fillRect(0,0,256,256);
+for(let i=0;i<7000;i++){g.fillStyle=Math.random()<.5?'#0003':'#fff2';g.fillRect(Math.random()*256,Math.random()*256,2,2);}
+const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(rx,ry);t.anisotropy=8;return t;}
+const M=(color,roughness=.8,metalness=0,map=null)=>new THREE.MeshStandardMaterial({color,roughness,metalness,map});
+function strip(a,b,y,mat){const p=[],uv=[],ix=[],n=(LEN+600)/4;
+for(let i=0;i<=n;i++){const z=100-i*4,x=curve(z);p.push(x+a,y,z,x+b,y,z);uv.push(0,i/3,1,i/3);
+if(i<n){const k=i*2;ix.push(k,k+1,k+2,k+1,k+3,k+2);}}
+const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(p,3));
+g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));g.setIndex(ix);g.computeVertexNormals();
+const m=new THREE.Mesh(g,mat);m.receiveShadow=true;S.add(m);}
+strip(-W,W,.01,M(0xffffff,.75,.1,tex('#38383c',2,1)));
+for(const s of[-1,1])strip(s*7.4-.12,s*7.4+.12,.03,M(0xeeeeee));
+const grass=new THREE.Mesh(new THREE.PlaneGeometry(1500,LEN+900),M(0xffffff,1,0,tex('#4a5c30',150,400)));
+grass.rotation.x=-Math.PI/2;grass.position.set(0,-.05,-LEN/2);grass.receiveShadow=true;S.add(grass);
+
+function mesh(parent,geo,mat,x,y,z,rx=0,rz=0){const o=new THREE.Mesh(geo,mat);o.position.set(x,y,z);
+o.rotation.set(rx,0,rz);o.castShadow=true;parent.add(o);return o;}
+const box=(x,y,z)=>new THREE.BoxGeometry(x,y,z),cyl=(a,b,h)=>new THREE.CylinderGeometry(a,b,h,14),
+ball=r=>new THREE.SphereGeometry(r,20,14);
+const bark=M(0x3a2a1e),leaf=M(0x2c4a26),line=M(0xeeeeee),steel=M(0xaab0b8,.35,.9);
+for(let z=0;z>-LEN-200;z-=8){const x=curve(z),ry=Math.atan(curve(z-4)-curve(z+4))/1;
+mesh(S,box(.18,.02,3),line,x,.03,z).rotation.y=Math.atan((curve(z-4)-curve(z+4))/8);
+for(const s of[-1,1]){mesh(S,box(.12,.35,8.3),steel,x+s*(W+1),.6,z).rotation.y=Math.atan((curve(z-4)-curve(z+4))/8);
+if(Math.random()<.55){const tx=x+s*(W+5+Math.random()*35),h=4+Math.random()*6;
+mesh(S,cyl(.25,.4,h*.5),bark,tx,h*.25,z);mesh(S,new THREE.ConeGeometry(1.5+h*.15,h,9),leaf,tx,h*.85,z);}}}
+mesh(S,box(W*2,.02,3),M(0xffffff),curve(-LEN),.05,-LEN);
+for(const s of[-1,1])mesh(S,cyl(.2,.2,7),steel,curve(-LEN)+s*9,3.5,-LEN);
+mesh(S,box(18,1.2,.3),M(0xb01818),curve(-LEN),7,-LEN);
+
+const black=M(0x151515,.6,.4),chrome=M(0xd5d8dc,.2,1),suit=M(0x23252c,.55,.1),
+glass=M(0x05070a,.05,1),lamp=new THREE.MeshBasicMaterial({color:0xff2a1a});
+function limb(g,a,b,r,mat){const A=new THREE.Vector3(...a),B=new THREE.Vector3(...b),d=B.clone().sub(A);
+const o=mesh(g,cyl(r,r*.85,d.length()),mat,0,0,0);o.position.copy(A).addScaledVector(d,.5);
+o.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),d.normalize());mesh(g,ball(r),mat,...a);mesh(g,ball(r*.85),mat,...b);}
+function bike(color){const g=new THREE.Group(),wheels=[];
+const paint=new THREE.MeshPhysicalMaterial({color,metalness:.6,roughness:.25,clearcoat:1,clearcoatRoughness:.05});
+for(const z of[-.75,.75]){const w=new THREE.Group();w.position.set(0,.4,z);
+mesh(w,new THREE.TorusGeometry(.31,.09,14,32),black,0,0,0).rotation.y=Math.PI/2;
+mesh(w,cyl(.1,.1,.14),chrome,0,0,0,0,Math.PI/2);
+for(let i=0;i<5;i++)mesh(w,box(.04,.5,.04),chrome,0,0,0,i*Math.PI/5);
+g.add(w);wheels.push(w);}
+mesh(g,box(.3,.3,.8),black,0,.52,.05);
+mesh(g,ball(.25),paint,0,.85,-.15).scale.set(.9,.8,1.7);
+mesh(g,ball(.25),paint,0,.8,-.65).scale.set(.95,1.1,1.1);
+mesh(g,ball(.2),paint,0,.88,.7).scale.set(.8,.6,2);
+mesh(g,box(.24,.08,.55),black,0,.93,.35);
+mesh(g,box(.28,.18,.03),glass,0,1.08,-.83,-.6);
+mesh(g,box(.18,.07,.04),lamp,0,.9,1.1);
+for(const s of[-1,1]){limb(g,[s*.13,.4,-.75],[s*.13,1.05,-.55],.035,chrome);
+limb(g,[s*.14,.4,.75],[s*.14,.6,.1],.05,black);
+limb(g,[s*.14,1.03,.35],[s*.23,.9,-.12],.095,suit);limb(g,[s*.23,.9,-.12],[s*.2,.45,.18],.07,suit);
+limb(g,[s*.2,1.42,-.08],[s*.3,1.18,-.3],.07,suit);limb(g,[s*.3,1.18,-.3],[s*.28,1.05,-.57],.055,suit);}
+limb(g,[0,1.07,.33],[0,1.4,-.08],.18,suit);
+mesh(g,ball(.18),paint,0,1.68,-.22);
+mesh(g,ball(.14),glass,0,1.67,-.3).scale.set(1.05,.65,.9);
+mesh(g,cyl(.025,.025,.65),chrome,0,1.05,-.57,0,Math.PI/2);
+mesh(g,cyl(.06,.08,.55),chrome,.2,.5,.8,Math.PI/2);
+g.userData.wheels=wheels;S.add(g);return g;}
+
+const me=bike(0xb50f19);
+const P={z:0,x:0,v:0},ai=[0x0b3d91,0xd98e04,0x0d6b47,0xdfe3e8,0x222222].map((c,i)=>(
+{m:bike(c),z:-6-i*5,x:(i%2?1:-1)*(2+i%3*1.8),v:0,top:52+i*3}));
+const K={};
+addEventListener('keydown',e=>{K[e.code]=1;if(e.code.startsWith('Arrow'))e.preventDefault();});
+addEventListener('keyup',e=>K[e.code]=0);
+for(const[id,key]of[['l','ArrowLeft'],['r','ArrowRight'],['g','ArrowUp'],['b','ArrowDown']]){
+const el=$(id);el.onpointerdown=e=>{el.setPointerCapture(e.pointerId);K[key]=1;};
+el.onpointerup=el.onpointercancel=()=>K[key]=0;el.oncontextmenu=e=>e.preventDefault();}
+
+let T=-3,result='',last=performance.now();
+function place(g,z,x,v,lean,dt){g.position.set(curve(z)+x,0,z);
+g.rotation.set(0,-Math.atan(curve(z-1)-curve(z)),lean,'YXZ');
+for(const w of g.userData.wheels)w.rotation.x-=v*dt/.4;}
+function loop(now){requestAnimationFrame(loop);const dt=Math.min((now-last)/1000,.05);last=now;T+=dt;
+const go=T>0,steer=(K.ArrowRight||K.KeyD?1:0)-(K.ArrowLeft||K.KeyA?1:0);
+if(go){const gas=!result&&(K.ArrowUp||K.KeyW),brake=K.ArrowDown||K.KeyS||result;
+P.v+=(gas?24:-7)*dt-(brake?40*dt:0);
+P.v=Math.max(0,Math.min(P.v,Math.abs(P.x)>W-.6?18:70));
+P.x=Math.max(-W-.3,Math.min(W+.3,P.x+steer*Math.min(P.v,25)*.35*dt));P.z-=P.v*dt;
+for(const a of ai){a.v=Math.min(a.top,a.v+18*dt);a.z-=a.v*dt;
+if(Math.abs(a.z-P.z)<1.8&&Math.abs(a.x-P.x)<.8){P.v*=.9;P.x+=P.x<a.x?-.15:.15;}}}
+const rank=1+ai.filter(a=>a.z<P.z).length;
+if(!result&&-P.z>=LEN)result=`Finished ${rank} of 6 in ${T.toFixed(1)} s<br><small>Reload to race again</small>`;
+place(me,P.z,P.x,P.v,-steer*.35*Math.min(P.v/25,1),dt);
+for(const a of ai)place(a.m,a.z,a.x,a.v,0,dt);
+C.position.set(curve(P.z+7)+P.x,2.8,P.z+6.5);C.lookAt(curve(P.z-10)+P.x,1.1,P.z-10);
+C.fov=(innerWidth<innerHeight?78:62)+P.v*.18;C.updateProjectionMatrix();
+sun.position.set(curve(P.z)-30,45,P.z+10);sun.target.position.set(curve(P.z),0,P.z-10);
+$('msg').innerHTML=result||(T<0?Math.ceil(-T):T<1?'GO!':'');
+$('hud').innerHTML=`${Math.round(P.v*3.6)} km/h<br>Position ${rank}/6<br>${Math.min(LEN,Math.round(-P.z))} / ${LEN} m`;
+R.render(S,C);}
+requestAnimationFrame(loop);
+addEventListener('resize',()=>{R.setSize(innerWidth,innerHeight);C.aspect=innerWidth/innerHeight;C.updateProjectionMatrix();});
+</script></body></html>
